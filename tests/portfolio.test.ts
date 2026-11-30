@@ -166,6 +166,9 @@ describe('기간 프리셋', () => {
     expect(presetRange('YTD', '2024-01-02', '2026-11-20')).toEqual({ start: '2026-01-01', end: '2026-11-20' });
     expect(presetRange('ALL', '2024-01-02', '2026-11-20')).toEqual({ start: '2024-01-02', end: '2026-11-20' });
     expect(presetRange('3Y', '2024-01-02', '2026-11-20').start).toBe('2024-01-02');
+    // 말일 기준이면 N개월 전 말일 다음 날부터 (직전 값 = 그 말일)
+    expect(presetRange('3M', '2024-01-02', '2026-11-30').start).toBe('2026-09-01');
+    expect(presetRange('6M', '2024-01-02', '2026-02-28').start).toBe('2025-09-01');
   });
 
   it('직전 기간 · 전년 동기', () => {

@@ -24,9 +24,11 @@ export function addDays(d: ISODate, days: number): ISODate {
   return toIso(x);
 }
 
+/** 월 더하기. 말일은 말일로 (11/30 − 3개월 = 8/31): 월말 자산 기록에서 N개월이 정확히 N달이 되게 */
 export function addMonths(d: ISODate, months: number): ISODate {
   const x = toDate(d);
-  const day = x.getUTCDate();
+  const monthEnd = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate() === x.getUTCDate();
+  const day = monthEnd ? 31 : x.getUTCDate();
   x.setUTCDate(1);
   x.setUTCMonth(x.getUTCMonth() + months);
   const last = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate();

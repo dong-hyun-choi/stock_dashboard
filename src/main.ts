@@ -314,7 +314,8 @@ function setModel(next: DashboardData) {
   $<HTMLInputElement>('compare-toggle').checked = false;
   buildSourceControls();
   recomputeAccount();
-  applyPreset(model.source === 'excel' ? 'ALL' : '1Y');
+  // 기본 기간: 올해. 1 · 2월이면 올해 데이터가 적으니 3개월
+  applyPreset(lastDate().slice(5, 7) < '03' ? '3M' : 'YTD');
 }
 
 function recomputeAccount() {
@@ -739,17 +740,29 @@ function renderKpis() {
   }
   const prev = snaps.at(-2) ?? last;
   const change = last.value - prev.value - last.netFlow;
-  const days = Math.max(1, (Date.parse(last.date) - Date.parse(firstActiveDate())) / 86_400_000);
-  const annual = Math.pow(1 + last.twr, 365 / days) - 1;
-  const years = yearlyReturns(snaps, state.accountKey === 'ALL' ? model.yearStarts : undefined, model.asOf);
-  const thisYear = years.at(-1);
   const monthly = model.source === 'excel';
+
+  // 총자산 · 오늘 수익률 외에는 고른 기간 기준: 원금 = 기간 직전 자산 + 기간 순입금 (자산 추이 그래프와 같은 기준)
+  const { start, end } = state.rangeA;
+  const p = periodStats(snaps, dividends(), start, end);
+  const before = snaps.filter((s) => s.date < start).at(-1);
+  const from = before?.date ?? snaps.find((s) => s.date >= start)?.date ?? start;
+  const principal = p.startValue + p.netFlow;
+  const rate = principal > 0 ? p.periodProfit / principal : 0;
+  const days = Math.max(1, (Date.parse(p.end > last.date ? last.date : p.end) - Date.parse(from)) / 86_400_000);
+  const annual = Math.pow(1 + p.twr, 365 / days) - 1;
+  const period = PRESETS.find((x) => x.id === state.preset)?.label ?? '기간';
+  const goal = state.preset === 'YTD' && model.goal !== null ? ` · 목표 ${pct(model.goal, 0)} 대비 ${pctSigned(rate - model.goal).replace('%', '%p')}` : '';
 
   const tiles = [
     { label: monthly ? '총자산' : '총 평가금', value: won(last.value), delta: `${monthly ? shortDate(prev.date) : '전일'} 대비 ${signed(change, wonSigned(change))}` },
-    { label: '투자 원금', value: won(last.principal), delta: `${firstActiveDate()}부터` },
-    { label: '수익금', value: `<span class="${tone(last.profit)}">${wonSigned(last.profit)}</span>`, delta: `단순 수익률 ${signed(last.simpleReturn, pctSigned(last.simpleReturn))}` },
-    { label: '시간가중수익률 (TWR)', value: `<span class="${tone(last.twr)}">${pctSigned(last.twr)}</span>`, delta: `연환산 ${pctSigned(annual)}` },
+    {
+      label: `투자 원금 · ${period}`,
+      value: won(principal),
+      delta: before ? `${shortDate(before.date)} 자산 + 순입금 ${wonSigned(p.netFlow)}` : `${from}부터 누적 입금`,
+    },
+    { label: `수익금 · ${period}`, value: `<span class="${tone(p.periodProfit)}">${wonSigned(p.periodProfit)}</span>`, delta: `수익률 ${signed(rate, pctSigned(rate))}${goal}` },
+    { label: `TWR · ${period}`, value: `<span class="${tone(p.twr)}">${pctSigned(p.twr)}</span>`, delta: `연환산 ${pctSigned(annual)}` },
   ];
   // 오늘 수익률: 미국장 개장부터 하루. 동기화로 종가를 받은 뒤에만 계산할 수 있다
   if (excelBook && model.source === 'excel') {
@@ -764,16 +777,8 @@ function renderKpis() {
         : '② 최신 정보 가져오기 후 표시',
     });
   }
-  if (thisYear) {
-    tiles.push({
-      label: `${thisYear.year}년 연초대비`,
-      value: `<span class="${tone(thisYear.returnRate)}">${pctSigned(thisYear.returnRate)}</span>`,
-      delta: model.goal !== null ? `목표 ${pct(model.goal, 0)} 대비 ${pctSigned(thisYear.returnRate - model.goal).replace('%', '%p')}` : `손익 ${wonSigned(thisYear.profit)}`,
-    });
-  }
   if (model.hasDividends) {
-    const div = summarizeDividends(dividends(), last.date);
-    tiles.push({ label: '최근 12개월 배당', value: won(div.trailing12m), delta: `평가금 대비 ${pct(div.trailing12m / last.value)}` });
+    tiles.push({ label: `배당 · ${period}`, value: won(p.dividends), delta: `총자산 대비 ${pct(p.dividends / last.value)}` });
   }
   $('kpis').innerHTML = tiles
     .map((t) => `<div class="kpi"><div class="label">${t.label}</div><div class="value">${t.value}</div><div class="delta">${t.delta}</div></div>`)
