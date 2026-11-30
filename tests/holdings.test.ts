@@ -219,6 +219,24 @@ describe('NH 중계 서버 응답 변환', () => {
     expect(res.usdKrw).toBe(1337);
     expect(res.warnings[0]).toContain('금계좌');
   });
+
+  it('금현물 계좌: 국내 잔고와 금현물 잔고에 같은 금이 오면 한 줄만', async () => {
+    const gold = { rsp_msg: '조회가 완료되었습니다.', Output_0: { dca: 7 }, Output_1: [{ iem_cd: 'M04020000', iem_nm: '금 99.99K', itg_bnc_qty: 45, phs_pr: 194500, now_pr: 157110 }] };
+    const fake = (async (url: string) => {
+      const path = new URL(url).pathname;
+      const reply: Record<string, unknown> = {
+        '/n2/acctinfo': { rsp_msg: '조회가 완료되었습니다.', Output_0: [{ acct_no: '20901456232', acct_type: '01' }] },
+        '/krstock/inquiry/v1/balance': gold,
+        '/gbstock/inquiry/v1/balance': { rsp_msg: '조회가 완료되었습니다.', Output_0: { fc_dca: 0 } },
+        '/krgold/inquiry/v1/goldDepositAndBalance': gold,
+      };
+      return new Response(JSON.stringify(reply[path] ?? {}), { status: 200 });
+    }) as typeof fetch;
+    const tokens: TokenStore = { get: async () => ({ access_token: 't', expires_at: Date.now() / 1000 + 3600 }), set: async () => {} };
+    const res = await buildSync({ appKey: 'k', appSecret: 's', accounts: '6232:금계좌', tokens, fetch: fake, intervalMs: 0 }, []);
+    expect(res.accounts[0].rows).toHaveLength(1);
+    expect(res.accounts[0].rows[0]).toMatchObject({ code: 'M04020000', quantity: 45 });
+  });
 });
 
 describe('NH 토큰 무효 응답', () => {
