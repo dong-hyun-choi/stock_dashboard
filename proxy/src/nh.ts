@@ -1,4 +1,7 @@
-import { MARKET_BY_CODE } from './markets';
+import { MARKET_BY_CODE, MARKETS } from './markets';
+
+/** 금현물 계좌 잔고의 종목코드(KRX 금현물 iem, 예: M04020000) → 같은 시세를 받는 시장 지표 코드 (GOLD:KRX) */
+const MARKET_BY_GOLD_IEM: Record<string, string> = Object.fromEntries(MARKETS.flatMap((m) => (m.def.kind === 'gold' ? [[m.def.iem, m.code]] : [])));
 // ─────────────────────────────────────────────────────────────
 // NH투자증권 PLUG Open API — 조회 전용 클라이언트 (주문 API 는 없음)
 // 명세: https://www.nhplug.com/llms.txt · openapi-docs/*/openapi.json
@@ -492,7 +495,8 @@ export async function buildSync(cfg: NhConfig, quotes: { code: string; currency:
   for (const a of accounts) for (const r of a.rows) if (r.code && !targets.has(r.code)) targets.set(r.code, r.currency);
   for (const [code, currency] of targets) {
     try {
-      const q = MARKET_BY_CODE[code] ? await quoteMarket(nh, code) : currency === 'KRW' ? (/^[0-9A-Z]{6}$/.test(code) ? await quoteKr(nh, code) : null) : await quoteUs(nh, code);
+      const market = MARKET_BY_CODE[code] ? code : MARKET_BY_GOLD_IEM[code];
+      const q = market ? await quoteMarket(nh, market) : currency === 'KRW' ? (/^[0-9A-Z]{6}$/.test(code) ? await quoteKr(nh, code) : null) : await quoteUs(nh, code);
       if (!q) continue;
       if (q.change !== null) changes[code] = q.change;
       if (q.close) closes[code] = { close: q.close, date: q.closeDate, change: q.closeChange };

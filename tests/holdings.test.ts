@@ -229,6 +229,9 @@ describe('NH 중계 서버 응답 변환', () => {
         '/krstock/inquiry/v1/balance': gold,
         '/gbstock/inquiry/v1/balance': { rsp_msg: '조회가 완료되었습니다.', Output_0: { fc_dca: 0 } },
         '/krgold/inquiry/v1/goldDepositAndBalance': gold,
+        // KRX 금현물 시세 (GOLD:KRX 와 같은 iem): 현재가 · 일별 추이 (최신 먼저)
+        '/krgold/quote/v1/goldCurrent': { rsp_msg: '조회가 완료되었습니다.', Output_0: { stck_prpr: 157110, prdy_ctrt: 0.5, prdy_vrss_sign: '2' } },
+        '/krgold/quote/v1/goldDailyTrend': { rsp_msg: '조회가 완료되었습니다.', Output_0: [{ bsop_date: '20261127', stck_prpr: 156000 }, { bsop_date: '20261126', stck_prpr: 150000 }] },
       };
       return new Response(JSON.stringify(reply[path] ?? {}), { status: 200 });
     }) as typeof fetch;
@@ -236,6 +239,10 @@ describe('NH 중계 서버 응답 변환', () => {
     const res = await buildSync({ appKey: 'k', appSecret: 's', accounts: '6232:금계좌', tokens, fetch: fake, intervalMs: 0 }, []);
     expect(res.accounts[0].rows).toHaveLength(1);
     expect(res.accounts[0].rows[0]).toMatchObject({ code: 'M04020000', quantity: 45 });
+    // 보유 금도 GOLD:KRX 시세로 종가 · 등락률을 받는다 (오늘 수익률 계산용)
+    expect(res.closes.M04020000).toMatchObject({ close: 156000, date: '20261127' });
+    expect(res.closes.M04020000.change).toBeCloseTo(156000 / 150000 - 1, 10);
+    expect(res.changes.M04020000).toBeCloseTo(0.005, 10);
   });
 });
 
