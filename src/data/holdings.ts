@@ -25,6 +25,8 @@ export interface HoldingRow {
   /** 마지막으로 끝난 정규장 종가 (종목 통화) · 그 종가의 전일 대비 */
   close?: number | null;
   closeChange?: number | null;
+  /** 그 종가의 시장 현지 날짜 (YYYYMMDD), 동기화 때 받음 */
+  closeDate?: string | null;
 }
 
 export interface CashRow {
@@ -183,7 +185,7 @@ export function applySync(h: HoldingsState, res: SyncResult): HoldingsState {
     return {
       ...r,
       ...(changes[r.code] !== undefined ? { change: changes[r.code] } : {}),
-      ...(c ? { close: c.close, closeChange: c.change } : {}),
+      ...(c ? { close: c.close, closeChange: c.change, closeDate: c.date } : {}),
     };
   };
   const cash = h.cash.filter((c) => !names.has(c.account));

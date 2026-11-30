@@ -10,6 +10,7 @@ import { buildExportSheets, groupsForExport, monthlyFromSheets, settingsWithNhAc
 import { accountTotals, applySync, holdingKey, removeHolding, setCash, upsertHolding, type HoldingRow, type HoldingsState } from './data/holdings';
 import { checkProxy, fetchSync, loadSyncSettings, normalizeUrl, saveSyncSettings } from './data/sync';
 import type { DashboardData, Position } from './data/model';
+import { dayChange } from './domain/today';
 import { periodSnapshots, periodStats, rebasedReturns, summarizeDividends, type PeriodStats } from './domain/portfolio';
 import { lastYearRange, presetRange, previousRange, PRESETS, type DateRange, type Preset } from './domain/period';
 import {
@@ -750,6 +751,19 @@ function renderKpis() {
     { label: '수익금', value: `<span class="${tone(last.profit)}">${wonSigned(last.profit)}</span>`, delta: `단순 수익률 ${signed(last.simpleReturn, pctSigned(last.simpleReturn))}` },
     { label: '시간가중수익률 (TWR)', value: `<span class="${tone(last.twr)}">${pctSigned(last.twr)}</span>`, delta: `연환산 ${pctSigned(annual)}` },
   ];
+  // 오늘 수익률: 미국장 개장부터 하루. 동기화로 종가를 받은 뒤에만 계산할 수 있다
+  if (excelBook && model.source === 'excel') {
+    const h = excelBook.holdings;
+    const day = h.syncedAt ? dayChange(h, model.usdKrw, new Date(h.syncedAt)) : null;
+    const kst = (d: Date) => new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+    tiles.splice(1, 0, {
+      label: '오늘 수익률',
+      value: day ? `<span class="${tone(day.rate)}">${pctSigned(day.rate)}</span>` : '<span class="muted">-</span>',
+      delta: day
+        ? `<span title="미국장 개장(${kst(day.start)}) 전 마지막 종가 대비 · 현금 포함${day.missing ? ` · 기준가 없는 ${day.missing}종목은 변동 없음으로 계산` : ''}">${signed(day.profit, wonSigned(day.profit))} · ${kst(new Date(h.syncedAt!))} 기준</span>`
+        : '② 최신 정보 가져오기 후 표시',
+    });
+  }
   if (thisYear) {
     tiles.push({
       label: `${thisYear.year}년 연초대비`,
