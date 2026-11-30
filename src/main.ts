@@ -10,7 +10,7 @@ import { buildExportSheets, groupsForExport, monthlyFromSheets, settingsWithNhAc
 import { accountTotals, applySync, holdingKey, removeHolding, setCash, upsertHolding, type HoldingRow, type HoldingsState } from './data/holdings';
 import { checkProxy, fetchSync, loadSyncSettings, normalizeUrl, saveSyncSettings } from './data/sync';
 import type { DashboardData, Position } from './data/model';
-import { periodStats, rebasedReturns, summarizeDividends, type PeriodStats } from './domain/portfolio';
+import { periodSnapshots, periodStats, rebasedReturns, summarizeDividends, type PeriodStats } from './domain/portfolio';
 import { lastYearRange, presetRange, previousRange, PRESETS, type DateRange, type Preset } from './domain/period';
 import {
   addManualStock,
@@ -833,7 +833,7 @@ function renderTrendSection() {
     `<span class="item"><span class="swatch line" style="background:${token('--text-secondary')}"></span>${mode === 'twr' ? '시간가중수익률' : '단순 수익률'} (아래)</span>`,
   ].join('');
 
-  const inA = snaps.filter((s) => s.date >= rangeA.start && s.date <= rangeA.end);
+  const inA = periodSnapshots(snaps, rangeA.start, rangeA.end);
   charts.trend = renderTrend($<HTMLCanvasElement>('value-chart'), $<HTMLCanvasElement>('return-chart'), inA, mode, charts.trend);
 
   const txs = dividends();

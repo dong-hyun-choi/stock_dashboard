@@ -8,7 +8,6 @@ export interface DateRange {
 export type Preset = '1M' | '3M' | '6M' | 'YTD' | '1Y' | '3Y' | 'ALL';
 
 export const PRESETS: { id: Preset; label: string }[] = [
-  { id: '1M', label: '1개월' },
   { id: '3M', label: '3개월' },
   { id: '6M', label: '6개월' },
   { id: 'YTD', label: '올해' },

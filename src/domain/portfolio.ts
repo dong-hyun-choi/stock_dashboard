@@ -264,6 +264,23 @@ export function periodStats(snaps: DailySnapshot[], txs: Transaction[], start: I
   };
 }
 
+/**
+ * 자산 추이 그래프용 기간 스냅샷: 기간 시작 직전 값(예: 올해면 작년 12/31)을 첫 점으로 붙이고
+ * 원금 = 직전 자산 + 그 뒤 순입금, 수익률 · TWR 은 그 점을 0 으로 다시 계산 (periodStats 와 같은 기준).
+ * 직전 값이 없으면 (전체 기간) 그대로.
+ */
+export function periodSnapshots(snaps: DailySnapshot[], start: ISODate, end: ISODate): DailySnapshot[] {
+  const inRange = snaps.filter((s) => s.date >= start && s.date <= end);
+  const before = snaps.filter((s) => s.date < start).at(-1);
+  if (!before) return inRange;
+  const growth = 1 + before.twr;
+  return [before, ...inRange].map((s) => {
+    const principal = before.value + s.principal - before.principal;
+    const profit = s.value - principal;
+    return { ...s, principal, profit, simpleReturn: principal > 0 ? profit / principal : 0, netFlow: s === before ? 0 : s.netFlow, twr: (1 + s.twr) / growth - 1 };
+  });
+}
+
 /** 기간 시작을 0% 로 맞춘 누적 수익률 곡선 (기간 비교용) */
 export function rebasedReturns(snaps: DailySnapshot[], start: ISODate, end: ISODate): { day: number; date: ISODate; value: number }[] {
   const before = snaps.filter((s) => s.date < start).at(-1);

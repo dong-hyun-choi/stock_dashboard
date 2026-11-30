@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PortfolioData } from '../src/data/provider';
 import { generateDummy } from '../src/data/dummy';
-import { computeHoldings, computeSnapshots, groupHoldings, periodStats, rebasedReturns, summarizeDividends } from '../src/domain/portfolio';
+import { computeHoldings, computeSnapshots, groupHoldings, periodSnapshots, periodStats, rebasedReturns, summarizeDividends } from '../src/domain/portfolio';
 import { lastYearRange, presetRange, previousRange } from '../src/domain/period';
 import type { Transaction } from '../src/types';
 
@@ -92,6 +92,23 @@ describe('periodStats', () => {
     expect(p.periodProfit).toBe(-110);
     expect(p.twr).toBeCloseTo(-0.05, 10);
     expect(rebasedReturns(s, '2025-01-03', '2025-01-06').map((r) => r.value)).toEqual([expect.closeTo(0.1, 10), expect.closeTo(1.1 * 0.95 - 1, 10)]);
+  });
+
+  it('기간 그래프는 직전 값부터 그리고 원금 = 직전 자산 + 기간 순입금', () => {
+    const data = tiny([
+      { date: '2025-01-02', accountId: 'A', type: 'DEPOSIT', amountKRW: 1000 },
+      { date: '2025-01-02', accountId: 'A', type: 'BUY', code: 'X', quantity: 10, price: 100, amountKRW: 1000 },
+      { date: '2025-01-06', accountId: 'A', type: 'DEPOSIT', amountKRW: 1100 },
+    ]);
+    const s = computeSnapshots(data, ['A']);
+    const p = periodSnapshots(s, '2025-01-06', '2025-01-06');
+    expect(p.map((x) => x.date)).toEqual(['2025-01-03', '2025-01-06']);
+    expect(p.map((x) => x.principal)).toEqual([1100, 2200]);
+    expect(p[0].twr).toBe(0);
+    expect(p[1].profit).toBe(-110);
+    expect(p[1].twr).toBeCloseTo(-0.05, 10);
+    // 직전 값이 없으면 (전체 기간) 그대로
+    expect(periodSnapshots(s, '2025-01-02', '2025-01-06')).toEqual(s);
   });
 });
 
