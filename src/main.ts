@@ -122,6 +122,15 @@ let excelHandle: FileHandle | null = null;
 let pendingPick: 'import' | 'export' = 'import';
 /** 보유 종목 표의 계좌 필터 */
 let holdAccount = 'ALL';
+/** 보유 종목 표: 계좌별 줄 / 같은 종목은 계좌를 합쳐 한 줄 (이 브라우저에 기억) */
+const HOLD_VIEW_KEY = 'stock-dashboard:hold-view';
+let holdView: 'account' | 'stock' = (() => {
+  try {
+    return localStorage.getItem(HOLD_VIEW_KEY) === 'stock' ? 'stock' : 'account';
+  } catch {
+    return 'account';
+  }
+})();
 
 /** 쓰지 못한 ③ 결과 (파일 골라 저장 · 내려받기 버튼용) */
 let pendingOut: Uint8Array | null = null;
@@ -1848,6 +1857,30 @@ function renderHoldings() {
     $('cash-edit').textContent = holdAccount === 'ALL' ? '현금 수정' : `${holdAccount} 현금 수정`;
   }
   const multi = excel ? holdAccount === 'ALL' : model.accountFilter && accountIds().length > 1;
+  // 종목별 보기: 같은 종목은 계좌를 합쳐 한 줄 (수정 · 삭제는 계좌별 보기에서)
+  const viewSeg = $('hold-view-seg');
+  viewSeg.hidden = !multi || ps.length === 0;
+  segButtons(viewSeg, [{ id: 'account', label: '계좌별' }, { id: 'stock', label: '종목별' }], (id) => {
+    holdView = id === 'stock' ? 'stock' : 'account';
+    try {
+      localStorage.setItem(HOLD_VIEW_KEY, holdView);
+    } catch {
+      /* 무시 */
+    }
+    renderHoldings();
+  });
+  pressed(viewSeg, holdView);
+  const merged = multi && holdView === 'stock';
+  const accountsOf = new Map<string, string[]>();
+  if (merged) {
+    for (const p of ps) {
+      const name = excel ? (p.accountId ?? '') : p.accountId ? accountName(p.accountId) : '-';
+      const list = accountsOf.get(p.key) ?? [];
+      if (!list.includes(name)) list.push(name);
+      accountsOf.set(p.key, list);
+    }
+    ps = aggregateByKey(ps).sort((a, b) => b.valueKRW - a.valueKRW);
+  }
   const cash = Object.values(cashMap).reduce((a, b) => a + b, 0);
   const total = ps.reduce((s, p) => s + p.valueKRW, 0) + cash || 1;
   const max = Math.max(1, ...ps.map((p) => p.valueKRW));
@@ -1867,8 +1900,11 @@ function renderHoldings() {
     const acc = p.accountId ?? '';
     const api = excel && isApiAccount(acc);
     switch (c) {
-      case 'account':
+      case 'account': {
+        const list = accountsOf.get(p.key);
+        if (merged && list) return `<span class="chip" title="${escapeHtml(list.join(', '))}">${escapeHtml(list.length > 1 ? `${list[0]} 외 ${list.length - 1}` : list[0])}</span>`;
         return `<span class="chip"${api ? ' title="NH 동기화로 채운 계좌"' : ''}>${escapeHtml(excel ? acc : acc ? accountName(acc) : '-')}${api ? ' · API' : ''}</span>`;
+      }
       case 'group':
         return `<span class="name"><span class="swatch sm" style="background:${customColor(store.members[p.key] ?? UNGROUPED_ID)}"></span>${escapeHtml(groupNameOf(p.key))}</span>`;
       case 'quantity':
@@ -1898,7 +1934,9 @@ function renderHoldings() {
     <tbody>${ps
       .map((p) => {
         const acc = p.accountId ?? '';
-        const actions = excel
+        const actions = merged
+          ? ''
+          : excel
           ? `<button type="button" class="mini" data-act="edit-holding" data-account="${escapeHtml(acc)}" data-key="${escapeHtml(p.key)}" aria-label="${escapeHtml(p.name)} 수정">✎</button>
              <button type="button" class="mini danger" data-act="delete-holding" data-account="${escapeHtml(acc)}" data-key="${escapeHtml(p.key)}" aria-label="${escapeHtml(p.name)} 삭제">✕</button>`
           : `<button type="button" class="mini" data-act="edit-stock" data-key="${escapeHtml(p.key)}" aria-label="${escapeHtml(p.name)} 수정">✎</button>`;
