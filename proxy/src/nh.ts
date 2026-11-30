@@ -465,7 +465,9 @@ export async function buildSync(cfg: NhConfig, quotes: { code: string; currency:
     usdKrw ??= g.usdKrw;
     const cash: CashRow[] = [{ account: name, currency: 'KRW', amount: k.cash ?? a.cash ?? 0 }];
     if (g.cashUsd) cash.push({ account: name, currency: 'USD', amount: g.cashUsd });
-    accounts.push({ name, suffix: act_no.slice(-4), rows: [...k.rows, ...g.rows, ...a.rows], cash });
+    // 금현물 계좌는 국내 잔고와 금현물 잔고가 같은 금을 함께 돌려주므로 이미 있는 종목은 빼고 붙인다
+    const seen = new Set(k.rows.map((r) => r.code));
+    accounts.push({ name, suffix: act_no.slice(-4), rows: [...k.rows, ...g.rows, ...a.rows.filter((r) => !seen.has(r.code))], cash });
 
     if (dividendsFrom) {
       try {
