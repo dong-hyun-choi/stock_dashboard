@@ -54,7 +54,7 @@ import {
   type TrendCharts,
 } from './ui/charts';
 import { openConfirm, openForm, parseNumber } from './ui/dialog';
-import { openPhotoReview, recognizeImages } from './ui/photo';
+import { openPhotoReview, recognizeImages } from './ui/photoKakao';
 import {
   addMarketItems,
   marketInfo,
@@ -92,7 +92,7 @@ import {
   type ColumnPrefs,
   type HoldColumn,
 } from './ui/columns';
-import { applyPhoto, guessAccountByTotal, matchHoldings, parseAccountScreen } from './data/photo';
+import { applyPhoto, guessAccountByTotal, matchHoldings, parseAccountScreen } from './data/photoKakao';
 import { fillFromInstruments, listInfo, loadInstrumentList, loadInstruments, refreshInstruments, searchInstruments, type Instrument } from './data/instruments';
 import { applyLedger, resolveCode } from './data/dividends';
 
@@ -1736,8 +1736,8 @@ async function updateFromPhotos(files: File[]) {
     const results = texts.map((t) => {
       const r = parseAccountScreen(t, accounts);
       r.account ??= guessAccountByTotal(r.total, totals) ?? (files.length === 1 && holdAccount !== 'ALL' ? holdAccount : null);
-      const m = matchHoldings(r, book.holdings);
-      return { ...m, rows: fillFromInstruments(m.rows, list) };
+      const m = matchHoldings(r, book.holdings, usd);
+      return { ...m, rows: fillFromInstruments(m.rows, list) as typeof m.rows }; // 종목 목록 찾기는 원본 PhotoRow 기준이라 카카오 줄의 추가 칸을 타입으로만 되돌린다
     });
     showNote(`사진 ${files.length}장을 읽었습니다. 확인 화면에서 값을 확인하고 적용하세요.`);
     openPhotoReview(results, accounts, usd, (list) => {
