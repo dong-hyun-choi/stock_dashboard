@@ -599,8 +599,9 @@ function buildControls() {
   document.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-act]');
     if (!b) return;
-    const { act, key, group } = b.dataset;
+    const { act, key, group, account } = b.dataset;
     if (act === 'edit-stock' && key) dialogEditStock(key);
+    if (act === 'edit-cash' && account) dialogCash(account);
     if (act === 'ungroup' && key) mutate(() => assignStock(store, key, null));
     if (act === 'delete-stock' && key) confirmDeleteStock(key);
     if (act === 'rename-group' && group) dialogRenameGroup(group);
@@ -616,7 +617,6 @@ function buildControls() {
       showNote(`${excelBook.fileName}을(를) 내려받았습니다. 구글 드라이브의 원본과 바꿔 주세요.`);
       pendingOut = null;
     }
-    const { account } = b.dataset;
     if (act === 'edit-holding' && key && account) dialogHolding({ account, key }, null);
     if (act === 'delete-holding' && key && account) confirmDeleteHolding(account, key);
   });
@@ -1132,7 +1132,7 @@ function renderAllocation() {
   $('group-table').innerHTML = `<thead><tr><th>그룹</th><th>비중</th><th>평가금</th><th title="보유 종목의 평가금 − 매입원가 (실현손익 · 배당 제외)">평가손익</th><th>수익률</th></tr></thead>
     <tbody>${rows
       .map((r) => {
-        const clickable = custom && !isCashLike(r);
+        const clickable = custom;
         const open = state.selectedGroup === r.id;
         return `<tr ${clickable ? `data-group="${escapeHtml(r.id)}" tabindex="0" class="clickable${open ? ' open' : ''}" aria-expanded="${open}"` : ''}>
           <td><span class="name">${clickable ? `<span class="caret">${open ? '▾' : '▸'}</span>` : ''}<span class="swatch" style="background:${r.color}"></span>${escapeHtml(r.name)}${r.count ? `<span class="code">${r.count}종목</span>` : ''}</span></td>
@@ -1158,6 +1158,10 @@ function renderGroupDetail(row: CustomGroupRow | undefined) {
   const el = $('group-detail');
   if (!row) {
     el.innerHTML = '';
+    return;
+  }
+  if (row.id === CASH_ID) {
+    renderCashDetail(row);
     return;
   }
   const isUser = row.id !== UNGROUPED_ID;
@@ -1205,6 +1209,46 @@ function renderGroupDetail(row: CustomGroupRow | undefined) {
             <tbody>${row.members.map(memberRow).join('')}</tbody></table></div>`
         : `<p class="empty">아직 종목이 없습니다. <button type="button" class="link" data-act="add-to-group" data-group="${gid}">보유 종목에서 추가</button> 또는 <button type="button" class="link" data-act="new-stock-in-group" data-group="${gid}">새 종목 직접 입력</button></p>`
     }
+  </div>`;
+}
+
+/** 현금 행을 눌렀을 때: 어느 계좌에 얼마가 있는지 */
+function renderCashDetail(row: CustomGroupRow) {
+  const el = $('group-detail');
+  const color = customColor(CASH_ID);
+  const excel = !!excelBook && model.source === 'excel';
+  // 엑셀 원본이면 원화 · 달러로 나뉘어 있을 수 있어 같이 보여준다
+  const byCurrency = (account: string) => {
+    if (!excel) return '';
+    const parts = excelBook!.holdings.cash
+      .filter((c) => c.account === account && c.amount)
+      .map((c) => (c.currency === 'USD' ? `$${number(c.amount)}` : won(c.amount)));
+    return parts.length > 1 ? `<span class="code">${escapeHtml(parts.join(' + '))}</span>` : '';
+  };
+  const rows = Object.entries(model.cash(accountIds()))
+    .filter(([, c]) => Math.round(c) !== 0)
+    .sort((a, b) => b[1] - a[1]);
+  const total = row.value || 1;
+  el.innerHTML = `<div class="detail" style="border-left-color:${color}">
+    <div class="detail-head">
+      <div>
+        <h3><span class="swatch" style="background:${color}"></span>현금</h3>
+        <p class="hint">전체의 ${pct(row.weight, 1)} · ${won(row.value)} · ${rows.length}계좌</p>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th>계좌</th><th>현금 내 비중</th><th>전체 비중</th><th>금액</th>${excel ? '<th></th>' : ''}</tr></thead>
+      <tbody>${rows
+        .map(
+          ([id, c]) => `<tr>
+          <td>${escapeHtml(accountName(id))}${byCurrency(id)}</td>
+          <td>${pct(c / total, 1)}<span class="bar-cell"><span style="width:${(c / total) * 100}%;background:${color}"></span></span></td>
+          <td>${pct(row.weight * (c / total), 1)}</td>
+          <td>${won(c)}</td>
+          ${excel ? `<td class="actions"><button type="button" class="mini" data-act="edit-cash" data-account="${escapeHtml(id)}">✎ 수정</button></td>` : ''}
+        </tr>`,
+        )
+        .join('')}</tbody></table></div>
   </div>`;
 }
 
